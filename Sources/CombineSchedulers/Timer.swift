@@ -123,8 +123,9 @@
 
                     private let lock = NSLock()
 
-                    // Inner is IUP due to init requirements
-                    private var inner: Inner<RoutingSubscription>!
+                    private let parent: Publishers.Timer<Scheduler>
+                    // Made in `init`, which needs `self` for it.
+                    private lazy var inner = Inner(parent, self)
                     private var subscribers: [ErasedSubscriber] = []
 
                     private var _lockedIsConnected = false
@@ -140,8 +141,7 @@
                             let oldValue = _lockedIsConnected
                             _lockedIsConnected = newValue
 
-                            // Inner will always be non-nil
-                            let inner = self.inner!
+                            let inner = self.inner
                             lock.unlock()
 
                             guard newValue, !oldValue else {
@@ -157,7 +157,8 @@
                     var combineIdentifier: CombineIdentifier { return inner.combineIdentifier }
 
                     init(parent: Publishers.Timer<Scheduler>) {
-                        self.inner = .init(parent, self)
+                        self.parent = parent
+                        _ = self.inner
                     }
 
                     func addSubscriber<Sub: Subscriber>(_ sub: Sub)
@@ -209,8 +210,7 @@
 
                     func request(_ demand: Subscribers.Demand) {
                         lock.lock()
-                        // Inner will always be non-nil
-                        let inner = self.inner!
+                        let inner = self.inner
                         lock.unlock()
 
                         inner.request(demand)
@@ -218,8 +218,7 @@
 
                     func cancel() {
                         lock.lock()
-                        // Inner will always be non-nil
-                        let inner = self.inner!
+                        let inner = self.inner
                         _lockedIsConnected = false
                         self.subscribers = []
                         lock.unlock()
@@ -353,4 +352,4 @@
         }
     #endif  // canImport(Combine)
 
-#endif /* !(os(iOS) && (arch(i386) || arch(arm))) */
+#endif  // !(os(iOS) && (arch(i386) || arch(arm)))
