@@ -23,7 +23,7 @@ rule.codes has no package for Combine's schedulers: every type here adapts Combi
 .product(name: "CombineSchedulers", package: "pointfreeco-combine-schedulers")
 ```
 
-Name the branch `main`: there are no version tags until rule.codes' packages have theirs. It builds with Swift 6.4 for macOS, iOS, tvOS, watchOS and visionOS 27. On Linux the module is empty: there is no Combine, and Point-Free's OpenCombine path is not kept.
+Name the branch `main`: there are no version tags until rule.codes' packages have theirs. It builds with Swift 6.4 for macOS, iOS, tvOS, watchOS and visionOS 27. It needs Combine: Point-Free's OpenCombine path for Linux is not kept.
 
 Two differences from Point-Free's `TestScheduler`, both for an action scheduled for a date before `now`: `now` stays where it is while that action runs, and `run()` runs it and returns.
 
