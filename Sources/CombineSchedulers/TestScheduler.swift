@@ -3,7 +3,6 @@
     import Clock_Concurrency
     import ConcurrencyExtras
     public import Foundation
-    import Lock
 
     /// A scheduler whose current time and execution can be controlled in a deterministic manner.
     ///
@@ -73,23 +72,23 @@
         Scheduler, @unchecked Sendable
     where SchedulerTimeType.Stride: SchedulerTimeIntervalConvertible {
 
-        private typealias Timeline = Clock.Test.Timeline<SchedulerTimeType, () -> Void>
+        private typealias Scheduled = (date: SchedulerTimeType, action: () -> Void)
 
-        // SAFETY: the timeline, with the actions that wait on it, is read and written only inside the lock. An action
-        // runs outside it, on the thread that advances the scheduler.
-        private let timeline: Lock<Timeline>
+        private let lock = NSRecursiveLock()
         public let minimumTolerance: SchedulerTimeType.Stride = .zero
-
-        public var now: SchedulerTimeType {
-            unsafe self.timeline.withLockUnchecked { $0.now }
-        }
+        public private(set) var now: SchedulerTimeType
+        // The order of the waiting actions is the timeline's: by date, and by place among equal dates. Its own
+        // `now` is not used, since this scheduler's `now` moves back to the date of an action scheduled before it.
+        private var sorted: Clock.Test.Timeline<SchedulerTimeType, Scheduled>
+        // The actions scheduled since the timeline was last asked for an action, in the order they came.
+        private var appended: [(place: Clock.Test.Timeline<SchedulerTimeType, Scheduled>.Place, scheduled: Scheduled)] = []
 
         /// Creates a test scheduler with the given date.
         ///
         /// - Parameter now: The current date of the test scheduler.
         public init(now: SchedulerTimeType) {
-            nonisolated(unsafe) let timeline = Timeline(now: now)
-            unsafe self.timeline = Lock(timeline)
+            self.now = now
+            self.sorted = Clock.Test.Timeline(now: now)
         }
 
         /// Advances the scheduler by the given stride.
@@ -115,8 +114,9 @@
         ///
         /// - Parameter instant: An instant in time to advance to.
         public func advance(to instant: SchedulerTimeType) {
-            while let action = self.next(through: instant) {
-                action()
+            while self.lock.sync(operation: { self.now }) <= instant {
+                guard let next = self.lock.sync(operation: { self.take(through: instant) }) else { return }
+                next.action()
             }
         }
 
@@ -125,10 +125,10 @@
         /// - Parameter instant: An instant in time to advance to.
         @MainActor
         public func advance(to instant: SchedulerTimeType) async {
-            while self.now <= instant {
+            while self.lock.sync(operation: { self.now }) <= instant {
                 await Task.megaYield()
-                guard let action = self.next(through: instant) else { return }
-                action()
+                guard let next = self.lock.sync(operation: { self.take(through: instant) }) else { return }
+                next.action()
             }
         }
 
@@ -163,8 +163,8 @@
         /// scheduler.run() // Prints 3 times and completes.
         /// ```
         public func run() {
-            while let date = self.next {
-                self.advance(to: max(date, self.now))
+            while let date = self.lock.sync(operation: { self.first }) {
+                self.advance(by: self.lock.sync { self.now.distance(to: date) })
             }
         }
 
@@ -174,8 +174,8 @@
         @MainActor
         public func run() async {
             await Task.megaYield()
-            while let date = self.next {
-                await self.advance(to: max(date, self.now))
+            while let date = self.lock.sync(operation: { self.first }) {
+                await self.advance(by: self.lock.sync { self.now.distance(to: date) })
             }
         }
 
@@ -186,21 +186,25 @@
             options _: SchedulerOptions?,
             _ action: @escaping () -> Void
         ) -> any Cancellable {
-            let place = unsafe self.timeline.withLockUnchecked { $0.reserve() }
+            let place = self.lock.sync { self.sorted.reserve() }
 
             func scheduleAction(for date: SchedulerTimeType) -> () -> Void {
                 return { [weak self] in
                     let nextDate = date.advanced(by: interval)
-                    self?.insert(scheduleAction(for: nextDate), at: nextDate, place: place)
+                    self?.lock.sync {
+                        self?.appended.append((place, (nextDate, scheduleAction(for: nextDate))))
+                    }
                     action()
                 }
             }
 
-            self.insert(scheduleAction(for: date), at: date, place: place)
+            self.lock.sync { self.appended.append((place, (date, scheduleAction(for: date)))) }
 
             return AnyCancellable { [weak self] in
-                guard let self else { return }
-                _ = unsafe self.timeline.withLockUnchecked { $0.remove(place) }
+                self?.lock.sync {
+                    self?.sorted.remove(place)
+                    self?.appended.removeAll(where: { $0.place == place })
+                }
             }
         }
 
@@ -210,33 +214,32 @@
             options _: SchedulerOptions?,
             _ action: @escaping () -> Void
         ) {
-            unsafe self.timeline.withLockUnchecked { _ = $0.insert(action, at: date) }
+            self.lock.sync { self.appended.append((self.sorted.reserve(), (date, action))) }
         }
 
         public func schedule(options _: SchedulerOptions?, _ action: @escaping () -> Void) {
-            unsafe self.timeline.withLockUnchecked { _ = $0.insert(action, at: $0.now) }
+            self.lock.sync { self.appended.append((self.sorted.reserve(), (self.now, action))) }
         }
 
-        /// The earliest date an action waits for.
-        private var next: SchedulerTimeType? {
-            unsafe self.timeline.withLockUnchecked { $0.next }
+        /// The date `run()` advances to next, as Point-Free's scheduler reads it: of the actions the timeline
+        /// holds, the first in its order; with none there, the action that was scheduled first since.
+        private var first: SchedulerTimeType? {
+            self.sorted.next ?? self.appended.first?.scheduled.date
         }
 
-        /// Takes the action that is due first by `instant`, moving `now` to its date. With none due, moves `now` to
-        /// `instant`. An instant before `now` takes and moves nothing, as Point-Free's scheduler.
-        private func next(through instant: SchedulerTimeType) -> (() -> Void)? {
-            unsafe self.timeline.withLockUnchecked { timeline in
-                guard timeline.now <= instant else { return nil }
-                return timeline.advance(to: instant)
+        /// Takes the action that is due first by `instant` and moves `now` to its date, back as well as forward.
+        /// With none due, moves `now` to `instant`.
+        private func take(through instant: SchedulerTimeType) -> Scheduled? {
+            for (place, scheduled) in self.appended {
+                self.sorted.insert(scheduled, at: scheduled.date, place: place)
             }
-        }
-
-        private func insert(
-            _ action: @escaping () -> Void,
-            at date: SchedulerTimeType,
-            place: Timeline.Place
-        ) {
-            unsafe self.timeline.withLockUnchecked { $0.insert(action, at: date, place: place) }
+            self.appended.removeAll()
+            guard let next = self.sorted.advance(to: instant) else {
+                self.now = instant
+                return nil
+            }
+            self.now = next.date
+            return next
         }
     }
 

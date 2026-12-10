@@ -8,7 +8,7 @@ rule.codes has no package for Combine's schedulers: every type here adapts Combi
 
 | Point-Free's name | What gives it here |
 |---|---|
-| `TestScheduler`, `TestSchedulerOf`, `.test` | a wrapper around `Clock.Test.Timeline` of rule.codes' clock, the value that also holds the sleepers of `Clock.Test`: the timeline keeps `now` and the scheduled actions and gives the order they run in; the wrapper runs them, behind rule.codes' [lock](https://github.com/rule-codes/lock) |
+| `TestScheduler`, `TestSchedulerOf`, `.test` | a wrapper around `Clock.Test.Timeline` of rule.codes' clock, the value that also holds the sleepers of `Clock.Test`: the timeline gives the order in which the scheduled actions run. The wrapper holds `now` itself, since Point-Free's `now` moves back to the date of an action scheduled before it and a timeline's never moves back |
 | `ImmediateScheduler`, `ImmediateSchedulerOf`, `.immediate` | Point-Free's code: it runs each action at once and its `now` never moves, so it keeps no time. `Clock.Immediate` moves `now` and sleeps asynchronously, which Combine's scheduler does not |
 | `UnimplementedScheduler`, `UnimplementedSchedulerOf`, `.unimplemented`, and the deprecated `FailingScheduler`, `.failing` | Point-Free's code: it reports an issue through IssueReporting and goes on, where `Clock.Unimplemented` stops the program |
 | `AnyScheduler`, `AnySchedulerOf`, `eraseToAnyScheduler()` | Point-Free's code: an erasure of Combine's protocol |
@@ -23,9 +23,9 @@ rule.codes has no package for Combine's schedulers: every type here adapts Combi
 .product(name: "CombineSchedulers", package: "pointfreeco-combine-schedulers")
 ```
 
-Name the branch `main`: there are no version tags until rule.codes' packages have theirs. It builds with Swift 6.4 for macOS, iOS, tvOS, watchOS and visionOS 27. It needs Combine: Point-Free's OpenCombine path for Linux is not kept.
+Name the branch `main`: there are no version tags until rule.codes' packages have theirs. It builds with Swift 6.4 for macOS, iOS, tvOS, watchOS and visionOS 27.
 
-Two differences from Point-Free's `TestScheduler`, both for an action scheduled for a date before `now`: `now` stays where it is while that action runs, and `run()` runs it and returns.
+One difference from Point-Free's library: it is for Apple's platforms only. Point-Free's OpenCombine path, for platforms without Combine, is not kept.
 
 No rule.codes package depends on this one.
 

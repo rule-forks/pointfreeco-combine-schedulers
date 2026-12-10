@@ -16,7 +16,6 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/rule-codes/clock", branch: "main"),
-        .package(url: "https://github.com/rule-codes/lock", branch: "main"),
         .package(url: "https://github.com/rule-forks/pointfreeco-swift-concurrency-extras", branch: "main"),
         .package(url: "https://github.com/rule-forks/pointfreeco-swift-issue-reporting", branch: "main"),
     ],
@@ -25,7 +24,6 @@ let package = Package(
             name: "CombineSchedulers",
             dependencies: [
                 .product(name: "Clock Concurrency", package: "clock"),
-                .product(name: "Lock", package: "lock"),
                 .product(name: "ConcurrencyExtras", package: "pointfreeco-swift-concurrency-extras"),
                 .product(name: "IssueReporting", package: "pointfreeco-swift-issue-reporting"),
             ]

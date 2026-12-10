@@ -123,9 +123,8 @@
 
                     private let lock = NSLock()
 
-                    private let parent: Publishers.Timer<Scheduler>
-                    // Made in `init`, which needs `self` for it.
-                    private lazy var inner = Inner(parent, self)
+                    // Set in `init`, which needs `self` for it, and never `nil` after.
+                    private var inner: Inner<RoutingSubscription>?
                     private var subscribers: [ErasedSubscriber] = []
 
                     private var _lockedIsConnected = false
@@ -147,18 +146,17 @@
                             guard newValue, !oldValue else {
                                 return
                             }
-                            inner.enqueue()
+                            inner?.enqueue()
                         }
                     }
 
                     var description: String { return "Timer" }
-                    var customMirror: Mirror { return inner.customMirror }
+                    var customMirror: Mirror { return inner?.customMirror ?? Mirror(self, children: [:]) }
                     var playgroundDescription: Any { return description }
-                    var combineIdentifier: CombineIdentifier { return inner.combineIdentifier }
+                    var combineIdentifier: CombineIdentifier { return inner?.combineIdentifier ?? CombineIdentifier() }
 
                     init(parent: Publishers.Timer<Scheduler>) {
-                        self.parent = parent
-                        _ = self.inner
+                        self.inner = Inner(parent, self)
                     }
 
                     func addSubscriber<Sub: Subscriber>(_ sub: Sub)
@@ -213,7 +211,7 @@
                         let inner = self.inner
                         lock.unlock()
 
-                        inner.request(demand)
+                        inner?.request(demand)
                     }
 
                     func cancel() {
@@ -223,7 +221,7 @@
                         self.subscribers = []
                         lock.unlock()
 
-                        inner.cancel()
+                        inner?.cancel()
                     }
                 }
 
