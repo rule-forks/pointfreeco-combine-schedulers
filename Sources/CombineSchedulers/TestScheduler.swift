@@ -168,9 +168,6 @@
             }
         }
 
-        /// Runs the scheduler until it has no scheduled items left.
-        ///
-        /// See ``run()-1vdeq`` for the synchronous version of this method.
         @MainActor
         public func run() async {
             await Task.megaYield()
