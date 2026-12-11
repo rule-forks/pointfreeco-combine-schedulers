@@ -2,7 +2,7 @@
     public import Combine
     public import Foundation
 
-    @frozen public struct ImmediateScheduler<SchedulerTimeType: Strideable, SchedulerOptions>: Scheduler
+    public struct ImmediateScheduler<SchedulerTimeType: Strideable, SchedulerOptions>: Scheduler
     where SchedulerTimeType.Stride: SchedulerTimeIntervalConvertible {
         public let minimumTolerance: SchedulerTimeType.Stride = .zero
         public let now: SchedulerTimeType

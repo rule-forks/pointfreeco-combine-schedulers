@@ -2,7 +2,6 @@
     public import Combine
     public import Foundation
 
-    @frozen
     public struct AnyScheduler<
         SchedulerTimeType: Strideable,
         SchedulerOptions

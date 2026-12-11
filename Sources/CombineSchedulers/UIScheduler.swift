@@ -2,7 +2,7 @@
     public import Combine
     @unsafe @preconcurrency public import Dispatch
 
-    @frozen public struct UIScheduler: Scheduler, Sendable {
+    public struct UIScheduler: Scheduler, Sendable {
         public typealias SchedulerOptions = Never
         public typealias SchedulerTimeType = DispatchQueue.SchedulerTimeType
 

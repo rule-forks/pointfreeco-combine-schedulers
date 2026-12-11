@@ -3,7 +3,7 @@
     public import Foundation
     import IssueReporting
 
-    @frozen public struct UnimplementedScheduler<SchedulerTimeType, SchedulerOptions>: Scheduler
+    public struct UnimplementedScheduler<SchedulerTimeType, SchedulerOptions>: Scheduler
     where
         SchedulerTimeType: Strideable,
         SchedulerTimeType.Stride: SchedulerTimeIntervalConvertible
