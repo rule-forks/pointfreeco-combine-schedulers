@@ -3,12 +3,6 @@
     public import UIKit
 
     extension Scheduler {
-        /// Wraps scheduled actions in `UIView.animate`.
-        ///
-        /// - Parameter duration: The `duration` parameter passed to `UIView.animate`.
-        /// - Parameter delay: The `delay` parameter passed to `UIView.animate`.
-        /// - Parameter animationOptions: The `options` parameter passed to `UIView.animate`
-        /// - Returns: A scheduler that wraps scheduled actions in `UIView.animate`.
         @MainActor
         public func animate(
             withDuration duration: TimeInterval,
@@ -51,14 +45,6 @@
             )
         }
 
-        /// Wraps scheduled actions in `UIView.animate`.
-        ///
-        /// - Parameter duration: The `duration` parameter passed to `UIView.animate`.
-        /// - Parameter delay: The `delay` parameter passed to `UIView.animate`.
-        /// - Parameter dampingRatio: The `dampingRatio` parameter passed to `UIView.animate`
-        /// - Parameter velocity: The `velocity` parameter passed to `UIView.animate`
-        /// - Parameter animationOptions: The `options` parameter passed to `UIView.animate`
-        /// - Returns: A scheduler that wraps scheduled actions in `UIView.animate`.
         @MainActor
         public func animate(
             withDuration duration: TimeInterval,

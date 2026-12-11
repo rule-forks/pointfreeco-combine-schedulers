@@ -2,8 +2,6 @@
     public import Combine
     public import Foundation
 
-    // NB: Soft-deprecated after 0.5.3:
-
     @available(iOS, deprecated: 9999.0, renamed: "UnimplementedScheduler")
     @available(macOS, deprecated: 9999.0, renamed: "UnimplementedScheduler")
     @available(tvOS, deprecated: 9999.0, renamed: "UnimplementedScheduler")
@@ -118,8 +116,6 @@
         public static func failing(_ prefix: String) -> Self { Self.unimplemented(prefix) }
     }
 
-    // NB: Deprecated after 0.4.1:
-
     extension Scheduler
     where
         SchedulerTimeType == DispatchQueue.SchedulerTimeType,
@@ -127,7 +123,6 @@
     {
         @available(*, deprecated, renamed: "immediate")
         public static var immediateScheduler: ImmediateSchedulerOf<Self> {
-            // NB: `DispatchTime(uptimeNanoseconds: 0) == .now())`. Use `1` for consistency.
             ImmediateScheduler(now: SchedulerTimeType(DispatchTime(uptimeNanoseconds: 1)))
         }
     }
@@ -159,10 +154,8 @@
         SchedulerTimeType == DispatchQueue.SchedulerTimeType,
         SchedulerOptions == DispatchQueue.SchedulerOptions
     {
-        /// A test scheduler of dispatch queues.
         @available(*, deprecated, renamed: "test")
         public static var testScheduler: TestSchedulerOf<Self> {
-            // NB: `DispatchTime(uptimeNanoseconds: 0) == .now())`. Use `1` for consistency.
             TestScheduler(now: SchedulerTimeType(DispatchTime(uptimeNanoseconds: 1)))
         }
     }
@@ -172,7 +165,6 @@
         SchedulerTimeType == OperationQueue.SchedulerTimeType,
         SchedulerOptions == OperationQueue.SchedulerOptions
     {
-        /// A test scheduler of operation queues.
         @available(*, deprecated, renamed: "test")
         public static var testScheduler: TestSchedulerOf<Self> {
             TestScheduler(now: SchedulerTimeType(Date(timeIntervalSince1970: 0)))
@@ -184,7 +176,6 @@
         SchedulerTimeType == RunLoop.SchedulerTimeType,
         SchedulerOptions == RunLoop.SchedulerOptions
     {
-        /// A test scheduler of run loops.
         @available(*, deprecated, renamed: "test")
         public static var testScheduler: TestSchedulerOf<Self> {
             TestScheduler(now: SchedulerTimeType(Date(timeIntervalSince1970: 0)))

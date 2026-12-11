@@ -1,16 +1,3 @@
-//===----------------------------------------------------------------------===//
-//
-// This source file is part of the Swift.org open source project
-//
-// Copyright (c) 2014 - 2019 Apple Inc. and the Swift project authors
-// Licensed under Apache License v2.0 with Runtime Library Exception
-//
-// See https://swift.org/LICENSE.txt for license information
-// See https://swift.org/CONTRIBUTORS.txt for the list of Swift project authors
-//
-//===----------------------------------------------------------------------===//
-
-// Only support 64bit
 #if !(os(iOS) && (arch(i386) || arch(arm)))
     #if canImport(Combine)
         public import Combine
@@ -18,16 +5,6 @@
 
         @available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, *)
         extension Scheduler {
-            /// Returns a publisher that repeatedly emits the scheduler's current time on the given
-            /// interval.
-            ///
-            /// - Parameters:
-            ///   - interval: The time interval on which to publish events. For example, a value of `0.5`
-            ///     publishes an event approximately every half-second.
-            ///   - tolerance: The allowed timing variance when emitting events. Defaults to `nil`, which
-            ///     allows any variance.
-            ///   - options: Scheduler options passed to the timer. Defaults to `nil`.
-            /// - Returns: A publisher that repeatedly emits the current date on the given interval.
             public func timerPublisher(
                 every interval: SchedulerTimeType.Stride,
                 tolerance: SchedulerTimeType.Stride? = nil,
@@ -39,48 +16,6 @@
 
         @available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, *)
         extension Publishers {
-            /// A publisher that emits a scheduler's current time on a repeating interval.
-            ///
-            /// This publisher is an alternative to Foundation's `Timer.publisher`, with its primary
-            /// difference being that it allows you to use any scheduler for the timer, not just `RunLoop`.
-            /// This is useful because the `RunLoop` scheduler is not testable in the sense that if you want
-            /// to write tests against a publisher that makes use of `Timer.publisher` you must explicitly
-            /// wait for time to pass in order to get emissions. This is likely to lead to fragile tests and
-            /// greatly bloat the time your tests take to execute.
-            ///
-            /// It can be used much like Foundation's timer, except you specify a scheduler rather than a
-            /// run loop:
-            ///
-            /// ```swift
-            /// Publishers.Timer(every: .seconds(1), scheduler: DispatchQueue.main)
-            ///   .autoconnect()
-            ///   .sink { print("Timer", $0) }
-            /// ```
-            ///
-            /// But more importantly, you can use it with `TestScheduler` so that any Combine code you write
-            /// involving timers becomes more testable. This shows how we can easily simulate the idea of
-            /// moving time forward 1,000 seconds in a timer:
-            ///
-            /// ```swift
-            /// let scheduler = DispatchQueue.test
-            /// var output: [Int] = []
-            ///
-            /// Publishers.Timer(every: 1, scheduler: scheduler)
-            ///   .autoconnect()
-            ///   .sink { _ in output.append(output.count) }
-            ///   .store(in: &self.cancellables)
-            ///
-            /// XCTAssertEqual(output, [])
-            ///
-            /// scheduler.advance(by: 1)
-            /// XCTAssertEqual(output, [0])
-            ///
-            /// scheduler.advance(by: 1)
-            /// XCTAssertEqual(output, [0, 1])
-            ///
-            /// scheduler.advance(by: 1_000)
-            /// XCTAssertEqual(output, Array(0...1_001))
-            /// ```
             public final class Timer<Scheduler: _CombineScheduler>: ConnectablePublisher {
                 public typealias Output = Scheduler.SchedulerTimeType
                 public typealias Failure = Never
@@ -94,7 +29,6 @@
                     return RoutingSubscription(parent: self)
                 }()
 
-                // Stores if a `.connect()` happened before subscription, internally readable for tests
                 internal var isConnected: Bool {
                     return routingSubscription.isConnected
                 }
@@ -111,8 +45,6 @@
                     self.tolerance = tolerance
                 }
 
-                /// Adapter subscription to allow `Timer` to multiplex to multiple subscribers
-                /// the values produced by a single `TimerPublisher.Inner`
                 private class RoutingSubscription: Subscription, Subscriber, CustomStringConvertible,
                     CustomReflectable, CustomPlaygroundDisplayConvertible
                 {
@@ -123,7 +55,6 @@
 
                     private let lock = NSLock()
 
-                    // Set in `init`, which needs `self` for it, and never `nil` after.
                     private var inner: Inner<RoutingSubscription>?
                     private var subscribers: [ErasedSubscriber] = []
 
@@ -300,14 +231,12 @@
                             return
                         }
 
-                        // clear out all optionals
                         downstream = nil
                         parent = nil
                         started = false
                         demand = .max(0)
                         lock.unlock()
 
-                        // cancel the timer
                         t.cancel()
                     }
 
@@ -327,7 +256,6 @@
                             return
                         }
 
-                        // This publisher drops events on the floor when there is no space in the subscriber
                         guard demand > 0 else {
                             lock.unlock()
                             return
@@ -348,6 +276,6 @@
                 }
             }
         }
-    #endif  // canImport(Combine)
+    #endif
 
-#endif  // !(os(iOS) && (arch(i386) || arch(arm)))
+#endif

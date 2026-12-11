@@ -31,7 +31,8 @@ let package = Package(
         .testTarget(
             name: "CombineSchedulersTests",
             dependencies: [
-                .target(name: "CombineSchedulers")
+                .target(name: "CombineSchedulers"),
+                .product(name: "ConcurrencyExtras", package: "pointfreeco-swift-concurrency-extras"),
             ]
         ),
     ],
