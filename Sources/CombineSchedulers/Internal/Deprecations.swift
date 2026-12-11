@@ -1,5 +1,9 @@
-#if canImport(Combine)
-    public import Combine
+#if canImport(Combine) || OpenCombineSchedulers
+    #if canImport(Combine)
+        public import Combine
+    #else
+        public import OpenCombineShim
+    #endif
     public import Foundation
 
     @available(iOS, deprecated: 9999.0, renamed: "UnimplementedScheduler")

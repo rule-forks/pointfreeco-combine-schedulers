@@ -1,5 +1,9 @@
-#if canImport(Combine)
-    @unsafe @preconcurrency public import Combine
+#if canImport(Combine) || OpenCombineSchedulers
+    #if canImport(Combine)
+        @unsafe @preconcurrency public import Combine
+    #else
+        public import OpenCombineShim
+    #endif
     import ConcurrencyExtras
 
     extension Scheduler {

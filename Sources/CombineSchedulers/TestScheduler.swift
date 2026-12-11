@@ -1,5 +1,9 @@
-#if canImport(Combine)
-    public import Combine
+#if canImport(Combine) || OpenCombineSchedulers
+    #if canImport(Combine)
+        public import Combine
+    #else
+        public import OpenCombineShim
+    #endif
     import Clock_Concurrency
     import ConcurrencyExtras
     public import Foundation

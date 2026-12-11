@@ -23,9 +23,9 @@ rule.codes has no package for Combine's schedulers: every type here adapts Combi
 .product(name: "CombineSchedulers", package: "pointfreeco-combine-schedulers")
 ```
 
-Name the branch `main`: there are no version tags until rule.codes' packages have theirs. It builds with Swift 6.4 for macOS, iOS, tvOS, watchOS and visionOS 27.
+Name the branch `main`: there are no version tags until rule.codes' packages have theirs. It builds with Swift 6.4 for Linux and for macOS, iOS, tvOS, watchOS and visionOS 27.
 
-One difference from Point-Free's library: it is for Apple's platforms only. Point-Free's OpenCombine path, for platforms without Combine, is not kept.
+Where Apple's Combine is missing (Linux, Android), the trait `OpenCombineSchedulers` gives the same API over [OpenCombine-OpenCombine](https://github.com/rule-forks/OpenCombine-OpenCombine), as in Point-Free's library. One difference: the trait is on by default on every platform, where Point-Free enables it only off Apple's platforms. On Apple's platforms it changes nothing, because the package links OpenCombine only on Linux and Android and the sources take Combine first.
 
 No rule.codes package depends on this one.
 

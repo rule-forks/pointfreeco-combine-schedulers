@@ -14,10 +14,18 @@ let package = Package(
     products: [
         .library(name: "CombineSchedulers", targets: ["CombineSchedulers"])
     ],
+    traits: [
+        Trait(
+            name: "OpenCombineSchedulers",
+            description: "Support for Combine on non-Apple platforms using OpenCombine."
+        ),
+        .default(enabledTraits: ["OpenCombineSchedulers"]),
+    ],
     dependencies: [
         .package(url: "https://github.com/rule-codes/clock", branch: "main"),
         .package(url: "https://github.com/rule-forks/pointfreeco-swift-concurrency-extras", branch: "main"),
         .package(url: "https://github.com/rule-forks/pointfreeco-swift-issue-reporting", branch: "main"),
+        .package(url: "https://github.com/rule-forks/OpenCombine-OpenCombine", branch: "main"),
     ],
     targets: [
         .target(
@@ -26,6 +34,11 @@ let package = Package(
                 .product(name: "Clock Concurrency", package: "clock"),
                 .product(name: "ConcurrencyExtras", package: "pointfreeco-swift-concurrency-extras"),
                 .product(name: "IssueReporting", package: "pointfreeco-swift-issue-reporting"),
+                .product(
+                    name: "OpenCombineShim",
+                    package: "OpenCombine-OpenCombine",
+                    condition: .when(platforms: [.linux, .android])
+                ),
             ]
         ),
         .testTarget(
@@ -33,6 +46,11 @@ let package = Package(
             dependencies: [
                 .target(name: "CombineSchedulers"),
                 .product(name: "ConcurrencyExtras", package: "pointfreeco-swift-concurrency-extras"),
+                .product(
+                    name: "OpenCombineShim",
+                    package: "OpenCombine-OpenCombine",
+                    condition: .when(platforms: [.linux, .android])
+                ),
             ]
         ),
     ],

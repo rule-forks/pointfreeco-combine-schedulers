@@ -1,6 +1,10 @@
 #if !(os(iOS) && (arch(i386) || arch(arm)))
-    #if canImport(Combine)
-        public import Combine
+    #if canImport(Combine) || OpenCombineSchedulers
+        #if canImport(Combine)
+            public import Combine
+        #else
+            public import OpenCombineShim
+        #endif
         import Foundation
 
         @available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, *)
