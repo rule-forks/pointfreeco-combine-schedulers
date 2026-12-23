@@ -187,7 +187,8 @@
 
         @available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, *)
         extension Publishers.Timer {
-            fileprivate final class Inner<Downstream: Subscriber>: NSObject, Subscription,
+            fileprivate final class Inner<Downstream: Subscriber>: Subscription,
+                CustomStringConvertible,
                 CustomReflectable,
                 CustomPlaygroundDisplayConvertible
             where
@@ -197,11 +198,10 @@
                 // SAFETY: the scheduler fires on its own thread while the subscriber asks and cancels on others.
                 private let timing: Mutex<Timing>
 
-                override var description: String { return "Timer" }
+                var description: String { return "Timer" }
 
                 init(_ parent: Parent<Scheduler>, _ downstream: Downstream) {
                     self.timing = Mutex(Timing(downstream: downstream, parent: parent))
-                    super.init()
                 }
             }
         }
