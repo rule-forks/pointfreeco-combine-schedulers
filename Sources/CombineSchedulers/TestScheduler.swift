@@ -12,6 +12,8 @@
     // SAFETY: the mutable state is inside `state`'s lock; `minimumTolerance` is a constant.
 
     public final class TestScheduler<SchedulerTimeType: Strideable, SchedulerOptions>:
+        // swift-linter:disable:next unconditional unchecked sendable
+        // REASON: upstream's API for every time type; its values are stored only inside `state`'s lock.
         Scheduler, @unchecked Sendable
     where SchedulerTimeType.Stride: SchedulerTimeIntervalConvertible {
 
