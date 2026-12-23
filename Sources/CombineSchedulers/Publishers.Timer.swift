@@ -198,8 +198,6 @@
                 // SAFETY: the scheduler fires on its own thread while the subscriber asks and cancels on others.
                 private let timing: Mutex<Timing>
 
-                var description: String { return "Timer" }
-
                 init(_ parent: Parent<Scheduler>, _ downstream: Downstream) {
                     self.timing = Mutex(Timing(downstream: downstream, parent: parent))
                 }
@@ -221,6 +219,8 @@
                     ]
                 )
             }
+
+            var description: String { return "Timer" }
 
             var playgroundDescription: Any { return description }
 
