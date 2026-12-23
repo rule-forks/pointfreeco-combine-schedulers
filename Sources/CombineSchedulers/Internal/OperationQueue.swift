@@ -1,6 +1,6 @@
 #if canImport(Combine) || OpenCombineSchedulers
     #if canImport(Combine)
-        public import Combine
+        import Combine
     #else
         public import OpenCombineShim
     #endif
