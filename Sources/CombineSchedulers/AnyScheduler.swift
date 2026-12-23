@@ -9,6 +9,8 @@
     public struct AnyScheduler<
         SchedulerTimeType: Strideable,
         SchedulerOptions
+        // swift-linter:disable:next unconditional unchecked sendable
+        // REASON: upstream's API for every parameter; only closures are stored, no value of either type.
     >: Scheduler, @unchecked Sendable
     where SchedulerTimeType.Stride: SchedulerTimeIntervalConvertible {
         private let _minimumTolerance: () -> SchedulerTimeType.Stride
