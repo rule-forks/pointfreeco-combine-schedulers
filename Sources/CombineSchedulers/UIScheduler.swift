@@ -4,9 +4,19 @@
     #else
         public import OpenCombineShim
     #endif
-    @unsafe @preconcurrency public import Dispatch
+    public import Dispatch
 
     public struct UIScheduler: Scheduler, Sendable {
+
+        private init() {
+            DispatchQueue.main.setSpecific(key: key, value: value)
+        }
+    }
+
+    private let key = DispatchSpecificKey<UInt8>()
+    private let value: UInt8 = 0
+
+    extension UIScheduler {
         public typealias SchedulerOptions = Never
         public typealias SchedulerTimeType = DispatchQueue.SchedulerTimeType
 
@@ -47,12 +57,5 @@
                 action
             )
         }
-
-        private init() {
-            DispatchQueue.main.setSpecific(key: key, value: value)
-        }
     }
-
-    private let key = DispatchSpecificKey<UInt8>()
-    private let value: UInt8 = 0
 #endif
