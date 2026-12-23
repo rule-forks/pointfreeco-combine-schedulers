@@ -11,6 +11,8 @@
 
     public final class TestScheduler<SchedulerTimeType: Strideable, SchedulerOptions>:
         // SAFETY: the mutable state is inside `state`'s lock; `minimumTolerance` is a constant.
+        // swift-linter:disable:next unconditional unchecked sendable
+        // REASON: upstream's API for every time type; its values are stored only inside `state`'s lock.
         Scheduler, @unchecked Sendable
     where SchedulerTimeType.Stride: SchedulerTimeIntervalConvertible {
 
@@ -29,33 +31,35 @@
         }
 
         // SAFETY: the action runs on the thread that advances the scheduler, as upstream's does; nothing else calls it.
-        private struct Scheduled: @unchecked Sendable {
+        fileprivate struct Scheduled: @unchecked Sendable {
             let date: SchedulerTimeType
             let action: () -> Void
         }
 
         // SAFETY: a value of this type is reached only inside `state`'s lock.
-        private struct State: @unchecked Sendable {
+        fileprivate struct State: @unchecked Sendable {
             var now: SchedulerTimeType
             var sorted: Clock.Test.Timeline<SchedulerTimeType, Scheduled>
             var appended: [(place: Clock.Test.Timeline<SchedulerTimeType, Scheduled>.Place, scheduled: Scheduled)] = []
+        }
+    }
 
-            var first: SchedulerTimeType? {
-                self.sorted.next ?? self.appended.first?.scheduled.date
-            }
+    extension TestScheduler.State {
+        var first: SchedulerTimeType? {
+            self.sorted.next ?? self.appended.first?.scheduled.date
+        }
 
-            mutating func take(through instant: SchedulerTimeType) -> Scheduled? {
-                for (place, scheduled) in self.appended {
-                    self.sorted.insert(scheduled, at: scheduled.date, place: place)
-                }
-                self.appended.removeAll()
-                guard let next = self.sorted.advance(to: instant) else {
-                    self.now = instant
-                    return nil
-                }
-                self.now = next.date
-                return next
+        mutating func take(through instant: SchedulerTimeType) -> TestScheduler<SchedulerTimeType, SchedulerOptions>.Scheduled? {
+            for (place, scheduled) in self.appended {
+                self.sorted.insert(scheduled, at: scheduled.date, place: place)
             }
+            self.appended.removeAll()
+            guard let next = self.sorted.advance(to: instant) else {
+                self.now = instant
+                return nil
+            }
+            self.now = next.date
+            return next
         }
     }
 

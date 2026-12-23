@@ -10,6 +10,8 @@
         SchedulerTimeType: Strideable,
         SchedulerOptions
         // SAFETY: every stored closure is a `let`; `init` does not ask for `@Sendable`, as upstream, so the caller vouches.
+        // swift-linter:disable:next unconditional unchecked sendable
+        // REASON: upstream's API for every parameter; only closures are stored, no value of either type.
     >: Scheduler, @unchecked Sendable
     where SchedulerTimeType.Stride: SchedulerTimeIntervalConvertible {
         private let _minimumTolerance: () -> SchedulerTimeType.Stride
