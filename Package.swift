@@ -37,7 +37,7 @@ let package = Package(
                 .product(
                     name: "OpenCombineShim",
                     package: "OpenCombine-OpenCombine",
-                    condition: .when(platforms: [.linux, .android])
+                    condition: .when(platforms: [.linux, .android], traits: ["OpenCombineSchedulers"])
                 ),
             ]
         ),
@@ -49,7 +49,7 @@ let package = Package(
                 .product(
                     name: "OpenCombineShim",
                     package: "OpenCombine-OpenCombine",
-                    condition: .when(platforms: [.linux, .android])
+                    condition: .when(platforms: [.linux, .android], traits: ["OpenCombineSchedulers"])
                 ),
             ]
         ),

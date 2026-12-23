@@ -41,12 +41,13 @@ A dependency that names a version of the upstream then takes this fork's `main` 
 
 Name the branch `main`: there are no version tags until rule.codes' packages have theirs. It builds with Swift 6.4 for Linux and for macOS, iOS, tvOS, watchOS and visionOS 27.
 
-Where Apple's Combine is missing (Linux, Android), the trait `OpenCombineSchedulers` gives the same API over [OpenCombine-OpenCombine](https://github.com/rule-forks/OpenCombine-OpenCombine), as in Point-Free's library. Coen accepted two differences (rule.codes decision queue, question 69: "Yes, both, the first until the bug closes"):
-
-- The package links OpenCombine on Linux and Android, where Point-Free links it when the trait is on. The trait gates only the sources. A trait condition on a product dependency waits for the toolchain bug [rule-codes/toolchain-issues#1](https://github.com/rule-codes/toolchain-issues/issues/1); this difference goes when it closes.
-- The trait is on by default on every platform, where Point-Free enables it only off Apple's platforms. A declarative manifest cannot make a default trait depend on the platform. On Apple's platforms it changes nothing, because the sources take Combine first.
+Where Apple's Combine is missing (Linux, Android), the trait `OpenCombineSchedulers` gives the same API over [OpenCombine-OpenCombine](https://github.com/rule-forks/OpenCombine-OpenCombine), as in Point-Free's library.
 
 No rule.codes package depends on this one.
+
+## What differs from Point-Free's package
+
+- The trait `OpenCombineSchedulers` is on by default on every platform, where Point-Free enables it only off Apple's platforms. On Apple's platforms it changes nothing, because the package is linked only on Linux and Android and the sources take Combine first.
 
 ## License
 
