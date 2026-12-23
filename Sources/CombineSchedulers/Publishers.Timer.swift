@@ -5,7 +5,9 @@
         #else
             public import OpenCombineShim
         #endif
+        import ConcurrencyExtras
         import Foundation
+        import Synchronization
 
         @available(macOS 10.15, iOS 13.0, tvOS 13.0, watchOS 6.0, *)
         extension Scheduler {
@@ -57,26 +59,27 @@
 
                     private typealias ErasedSubscriber = AnySubscriber<Output, Failure>
 
-                    private let lock = NSLock()
+                    // SAFETY: a value of this type is reached only inside `routing`'s lock.
+                    private struct Routing: @unchecked Sendable {
+                        var subscribers: [ErasedSubscriber] = []
+                        var isConnected = false
+                    }
+
+                    // SAFETY: subscribers attach, connect and cancel synchronously from any thread.
+                    private let routing = Mutex(Routing())
 
                     private var inner: Inner<RoutingSubscription>?
-                    private var subscribers: [ErasedSubscriber] = []
 
-                    private var _lockedIsConnected = false
                     var isConnected: Bool {
                         get {
-                            lock.lock()
-                            defer { lock.unlock() }
-                            return _lockedIsConnected
+                            routing.withLock { $0.isConnected }
                         }
 
                         set {
-                            lock.lock()
-                            let oldValue = _lockedIsConnected
-                            _lockedIsConnected = newValue
-
-                            let inner = self.inner
-                            lock.unlock()
+                            let oldValue = routing.withLock { routing in
+                                defer { routing.isConnected = newValue }
+                                return routing.isConnected
+                            }
 
                             guard newValue, !oldValue else {
                                 return
@@ -99,17 +102,14 @@
                         Sub.Failure == Failure,
                         Sub.Input == Output
                     {
-                        lock.lock()
-                        subscribers.append(AnySubscriber(sub))
-                        lock.unlock()
+                        let erased = UncheckedSendable(AnySubscriber(sub))
+                        routing.withLock { $0.subscribers.append(erased.value) }
 
                         sub.receive(subscription: self)
                     }
 
                     func receive(subscription: any Subscription) {
-                        lock.lock()
-                        let subscribers = self.subscribers
-                        lock.unlock()
+                        let subscribers = routing.withLock { UncheckedSendable($0.subscribers) }.value
 
                         for sub in subscribers {
                             sub.receive(subscription: subscription)
@@ -118,10 +118,9 @@
 
                     func receive(_ value: Input) -> Subscribers.Demand {
                         var resultingDemand: Subscribers.Demand = .max(0)
-                        lock.lock()
-                        let subscribers = self.subscribers
-                        let isConnected = _lockedIsConnected
-                        lock.unlock()
+                        let (subscribers, isConnected) = routing.withLock {
+                            UncheckedSendable(($0.subscribers, $0.isConnected))
+                        }.value
 
                         guard isConnected else { return .none }
 
@@ -132,9 +131,7 @@
                     }
 
                     func receive(completion: Subscribers.Completion<Failure>) {
-                        lock.lock()
-                        let subscribers = self.subscribers
-                        lock.unlock()
+                        let subscribers = routing.withLock { UncheckedSendable($0.subscribers) }.value
 
                         for sub in subscribers {
                             sub.receive(completion: completion)
@@ -142,19 +139,16 @@
                     }
 
                     func request(_ demand: Subscribers.Demand) {
-                        lock.lock()
-                        let inner = self.inner
-                        lock.unlock()
-
                         inner?.request(demand)
                     }
 
                     func cancel() {
-                        lock.lock()
-                        let inner = self.inner
-                        _lockedIsConnected = false
-                        self.subscribers = []
-                        lock.unlock()
+                        _ = routing.withLock { routing -> UncheckedSendable<[ErasedSubscriber]> in
+                            let subscribers = routing.subscribers
+                            routing.isConnected = false
+                            routing.subscribers = []
+                            return UncheckedSendable(subscribers)
+                        }
 
                         inner?.cancel()
                     }
@@ -178,17 +172,23 @@
                     Downstream.Input == Scheduler.SchedulerTimeType,
                     Downstream.Failure == Never
                 {
-                    private var cancellable: (any Cancellable)?
-                    private let lock = NSLock()
-                    private var downstream: Downstream?
-                    private var parent: Parent<Scheduler>?
-                    private var started: Bool
-                    private var demand: Subscribers.Demand
+                    // SAFETY: a value of this type is reached only inside `timing`'s lock.
+                    private struct Timing: @unchecked Sendable {
+                        var cancellable: (any Cancellable)?
+                        var downstream: Downstream?
+                        var parent: Parent<Scheduler>?
+                        var started = false
+                        var demand: Subscribers.Demand = .max(0)
+                    }
+
+                    // SAFETY: the scheduler fires on its own thread while the subscriber asks and cancels on others.
+                    private let timing: Mutex<Timing>
 
                     override var description: String { return "Timer" }
                     var customMirror: Mirror {
-                        lock.lock()
-                        defer { lock.unlock() }
+                        let (downstream, parent) = timing.withLock {
+                            UncheckedSendable(($0.downstream, $0.parent))
+                        }.value
                         return Mirror(
                             self,
                             children: [
@@ -201,24 +201,23 @@
                     var playgroundDescription: Any { return description }
 
                     init(_ parent: Parent<Scheduler>, _ downstream: Downstream) {
-                        self.parent = parent
-                        self.downstream = downstream
-                        self.started = false
-                        self.demand = .max(0)
+                        self.timing = Mutex(Timing(downstream: downstream, parent: parent))
                         super.init()
                     }
 
                     func enqueue() {
-                        lock.lock()
-                        guard let parent = self.parent, !started else {
-                            lock.unlock()
+                        let parent = timing.withLock { timing -> UncheckedSendable<Parent<Scheduler>?> in
+                            guard let parent = timing.parent, !timing.started else {
+                                return UncheckedSendable(nil)
+                            }
+                            timing.started = true
+                            return UncheckedSendable(parent)
+                        }.value
+                        guard let parent else {
                             return
                         }
 
-                        started = true
-                        lock.unlock()
-
-                        self.cancellable = parent.scheduler.schedule(
+                        let cancellable = parent.scheduler.schedule(
                             after: parent.scheduler.now.advanced(by: parent.interval),
                             interval: parent.interval,
                             tolerance: parent.tolerance ?? .zero,
@@ -226,56 +225,53 @@
                         ) {
                             self.timerFired()
                         }
+                        let scheduled = UncheckedSendable(cancellable)
+                        timing.withLock { $0.cancellable = scheduled.value }
                     }
 
                     func cancel() {
-                        lock.lock()
-                        guard let t = self.cancellable else {
-                            lock.unlock()
-                            return
-                        }
+                        let released = timing.withLock { timing -> UncheckedSendable<Timing?> in
+                            guard timing.cancellable != nil else {
+                                return UncheckedSendable(nil)
+                            }
+                            let released = timing
+                            timing.downstream = nil
+                            timing.parent = nil
+                            timing.started = false
+                            timing.demand = .max(0)
+                            return UncheckedSendable(released)
+                        }.value
 
-                        downstream = nil
-                        parent = nil
-                        started = false
-                        demand = .max(0)
-                        lock.unlock()
-
-                        t.cancel()
+                        released?.cancellable?.cancel()
                     }
 
                     func request(_ n: Subscribers.Demand) {
-                        lock.lock()
-                        defer { lock.unlock() }
-                        guard parent != nil else {
-                            return
+                        timing.withLock { timing in
+                            guard timing.parent != nil else {
+                                return
+                            }
+                            timing.demand += n
                         }
-                        demand += n
                     }
 
                     func timerFired() {
-                        lock.lock()
-                        guard let ds = downstream, let parent = self.parent else {
-                            lock.unlock()
+                        let fired = timing.withLock { timing -> UncheckedSendable<(Downstream, Parent<Scheduler>)?> in
+                            guard let downstream = timing.downstream, let parent = timing.parent, timing.demand > 0 else {
+                                return UncheckedSendable(nil)
+                            }
+                            timing.demand -= 1
+                            return UncheckedSendable((downstream, parent))
+                        }.value
+                        guard let (ds, parent) = fired else {
                             return
                         }
-
-                        guard demand > 0 else {
-                            lock.unlock()
-                            return
-                        }
-
-                        demand -= 1
-                        lock.unlock()
 
                         let extra = ds.receive(parent.scheduler.now)
                         guard extra > 0 else {
                             return
                         }
 
-                        lock.lock()
-                        demand += extra
-                        lock.unlock()
+                        timing.withLock { $0.demand += extra }
                     }
                 }
             }

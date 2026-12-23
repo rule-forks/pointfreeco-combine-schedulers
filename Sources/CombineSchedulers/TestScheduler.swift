@@ -7,20 +7,56 @@
     import Clock_Concurrency
     import ConcurrencyExtras
     public import Foundation
+    import Synchronization
+
+    // SAFETY: the mutable state is inside `state`'s lock; `minimumTolerance` is a constant.
 
     public final class TestScheduler<SchedulerTimeType: Strideable, SchedulerOptions>:
         Scheduler, @unchecked Sendable
     where SchedulerTimeType.Stride: SchedulerTimeIntervalConvertible {
 
-        private let lock = NSRecursiveLock()
+        // SAFETY: `advance`, `schedule` and a cancellation reach the clock from any thread, synchronously.
+        private let state: Mutex<State>
         public let minimumTolerance: SchedulerTimeType.Stride = .zero
-        public private(set) var now: SchedulerTimeType
-        private var sorted: Clock.Test.Timeline<SchedulerTimeType, Scheduled>
-        private var appended: [(place: Clock.Test.Timeline<SchedulerTimeType, Scheduled>.Place, scheduled: Scheduled)] = []
 
         public init(now: SchedulerTimeType) {
-            self.now = now
-            self.sorted = Clock.Test.Timeline(now: now)
+            self.state = Mutex(State(now: now, sorted: Clock.Test.Timeline(now: now)))
+        }
+    }
+
+    extension TestScheduler {
+        public var now: SchedulerTimeType {
+            self.state.withLock { UncheckedSendable($0.now) }.value
+        }
+
+        // SAFETY: the action runs on the thread that advances the scheduler, as upstream's does; nothing else calls it.
+        private struct Scheduled: @unchecked Sendable {
+            let date: SchedulerTimeType
+            let action: () -> Void
+        }
+
+        // SAFETY: a value of this type is reached only inside `state`'s lock.
+        private struct State: @unchecked Sendable {
+            var now: SchedulerTimeType
+            var sorted: Clock.Test.Timeline<SchedulerTimeType, Scheduled>
+            var appended: [(place: Clock.Test.Timeline<SchedulerTimeType, Scheduled>.Place, scheduled: Scheduled)] = []
+
+            var first: SchedulerTimeType? {
+                self.sorted.next ?? self.appended.first?.scheduled.date
+            }
+
+            mutating func take(through instant: SchedulerTimeType) -> Scheduled? {
+                for (place, scheduled) in self.appended {
+                    self.sorted.insert(scheduled, at: scheduled.date, place: place)
+                }
+                self.appended.removeAll()
+                guard let next = self.sorted.advance(to: instant) else {
+                    self.now = instant
+                    return nil
+                }
+                self.now = next.date
+                return next
+            }
         }
     }
 
@@ -54,8 +90,6 @@
 
     extension TestScheduler {
 
-        private typealias Scheduled = (date: SchedulerTimeType, action: () -> Void)
-
         public func advance(by duration: SchedulerTimeType.Stride = .zero) {
             self.advance(to: self.now.advanced(by: duration))
         }
@@ -66,32 +100,32 @@
         }
 
         public func advance(to instant: SchedulerTimeType) {
-            while self.lock.withLock({ self.now }) <= instant {
-                guard let next = self.lock.withLock({ self.take(through: instant) }) else { return }
+            while self.now <= instant {
+                guard let next = self.state.withLock({ $0.take(through: instant) }) else { return }
                 next.action()
             }
         }
 
         @MainActor
         public func advance(to instant: SchedulerTimeType) async {
-            while self.lock.withLock({ self.now }) <= instant {
+            while self.now <= instant {
                 await Task.megaYield()
-                guard let next = self.lock.withLock({ self.take(through: instant) }) else { return }
+                guard let next = self.state.withLock({ $0.take(through: instant) }) else { return }
                 next.action()
             }
         }
 
         public func run() {
-            while let date = self.lock.withLock({ self.first }) {
-                self.advance(by: self.lock.withLock { self.now.distance(to: date) })
+            while let distance = self.distanceToFirst {
+                self.advance(by: distance)
             }
         }
 
         @MainActor
         public func run() async {
             await Task.megaYield()
-            while let date = self.lock.withLock({ self.first }) {
-                await self.advance(by: self.lock.withLock { self.now.distance(to: date) })
+            while let distance = self.distanceToFirst {
+                await self.advance(by: distance)
             }
         }
 
@@ -102,24 +136,28 @@
             options _: SchedulerOptions?,
             _ action: @escaping () -> Void
         ) -> any Cancellable {
-            let place = self.lock.withLock { self.sorted.reserve() }
+            let place = self.state.withLock { $0.sorted.reserve() }
 
             func scheduleAction(for date: SchedulerTimeType) -> () -> Void {
                 return { [weak self] in
                     let nextDate = date.advanced(by: interval)
-                    self?.lock.withLock {
-                        self?.appended.append((place, (nextDate, scheduleAction(for: nextDate))))
-                    }
+                    let repeated = Scheduled(date: nextDate, action: scheduleAction(for: nextDate))
+                    self?.state.withLock { $0.appended.append((place, repeated)) }
                     action()
                 }
             }
 
-            self.lock.withLock { self.appended.append((place, (date, scheduleAction(for: date)))) }
+            let first = Scheduled(date: date, action: scheduleAction(for: date))
+            self.state.withLock { $0.appended.append((place, first)) }
 
             return AnyCancellable { [weak self] in
-                self?.lock.withLock {
-                    self?.sorted.remove(place)
-                    self?.appended.removeAll(where: { $0.place == place })
+                _ = self?.state.withLock { state -> [Scheduled] in
+                    var removed = state.appended.filter { $0.place == place }.map(\.scheduled)
+                    state.appended.removeAll { $0.place == place }
+                    if let sorted = state.sorted.remove(place) {
+                        removed.append(sorted)
+                    }
+                    return removed
                 }
             }
         }
@@ -130,28 +168,21 @@
             options _: SchedulerOptions?,
             _ action: @escaping () -> Void
         ) {
-            self.lock.withLock { self.appended.append((self.sorted.reserve(), (date, action))) }
+            let scheduled = Scheduled(date: date, action: action)
+            self.state.withLock { $0.appended.append(($0.sorted.reserve(), scheduled)) }
         }
 
         public func schedule(options _: SchedulerOptions?, _ action: @escaping () -> Void) {
-            self.lock.withLock { self.appended.append((self.sorted.reserve(), (self.now, action))) }
+            let action = UncheckedSendable(action)
+            self.state.withLock {
+                $0.appended.append(($0.sorted.reserve(), Scheduled(date: $0.now, action: action.value)))
+            }
         }
 
-        private var first: SchedulerTimeType? {
-            self.sorted.next ?? self.appended.first?.scheduled.date
-        }
-
-        private func take(through instant: SchedulerTimeType) -> Scheduled? {
-            for (place, scheduled) in self.appended {
-                self.sorted.insert(scheduled, at: scheduled.date, place: place)
-            }
-            self.appended.removeAll()
-            guard let next = self.sorted.advance(to: instant) else {
-                self.now = instant
-                return nil
-            }
-            self.now = next.date
-            return next
+        private var distanceToFirst: SchedulerTimeType.Stride? {
+            self.state.withLock { state in
+                UncheckedSendable(state.first.map { state.now.distance(to: $0) })
+            }.value
         }
     }
 #endif
