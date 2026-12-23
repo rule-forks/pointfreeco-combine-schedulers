@@ -2,6 +2,18 @@
 
 import PackageDescription
 
+private let openCombine = Trait(
+    name: "OpenCombineSchedulers",
+    description: "Support for Combine on non-Apple platforms using OpenCombine."
+)
+
+// As Point-Free's manifest: the trait is on by default only off Apple's platforms.
+#if canImport(Darwin)
+    private let traits: Set<Trait> = [openCombine]
+#else
+    private let traits: Set<Trait> = [openCombine, .default(enabledTraits: ["OpenCombineSchedulers"])]
+#endif
+
 let package = Package(
     name: "pointfreeco-combine-schedulers",
     platforms: [
@@ -14,13 +26,7 @@ let package = Package(
     products: [
         .library(name: "CombineSchedulers", targets: ["CombineSchedulers"])
     ],
-    traits: [
-        Trait(
-            name: "OpenCombineSchedulers",
-            description: "Support for Combine on non-Apple platforms using OpenCombine."
-        ),
-        .default(enabledTraits: ["OpenCombineSchedulers"]),
-    ],
+    traits: traits,
     dependencies: [
         .package(url: "https://github.com/rule-codes/clock", branch: "main"),
         .package(url: "https://github.com/rule-forks/pointfreeco-swift-concurrency-extras", branch: "main"),
