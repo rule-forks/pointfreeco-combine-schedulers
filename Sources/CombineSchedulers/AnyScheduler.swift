@@ -9,6 +9,7 @@
     public struct AnyScheduler<
         SchedulerTimeType: Strideable,
         SchedulerOptions
+        // SAFETY: every stored closure is a `let`; `init` does not ask for `@Sendable`, as upstream, so the caller vouches.
     >: Scheduler, @unchecked Sendable
     where SchedulerTimeType.Stride: SchedulerTimeIntervalConvertible {
         private let _minimumTolerance: () -> SchedulerTimeType.Stride

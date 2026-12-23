@@ -9,9 +9,8 @@
     public import Foundation
     import Synchronization
 
-    // SAFETY: the mutable state is inside `state`'s lock; `minimumTolerance` is a constant.
-
     public final class TestScheduler<SchedulerTimeType: Strideable, SchedulerOptions>:
+        // SAFETY: the mutable state is inside `state`'s lock; `minimumTolerance` is a constant.
         Scheduler, @unchecked Sendable
     where SchedulerTimeType.Stride: SchedulerTimeIntervalConvertible {
 
