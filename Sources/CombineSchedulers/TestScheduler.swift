@@ -66,32 +66,32 @@
         }
 
         public func advance(to instant: SchedulerTimeType) {
-            while self.lock.sync(operation: { self.now }) <= instant {
-                guard let next = self.lock.sync(operation: { self.take(through: instant) }) else { return }
+            while self.lock.withLock({ self.now }) <= instant {
+                guard let next = self.lock.withLock({ self.take(through: instant) }) else { return }
                 next.action()
             }
         }
 
         @MainActor
         public func advance(to instant: SchedulerTimeType) async {
-            while self.lock.sync(operation: { self.now }) <= instant {
+            while self.lock.withLock({ self.now }) <= instant {
                 await Task.megaYield()
-                guard let next = self.lock.sync(operation: { self.take(through: instant) }) else { return }
+                guard let next = self.lock.withLock({ self.take(through: instant) }) else { return }
                 next.action()
             }
         }
 
         public func run() {
-            while let date = self.lock.sync(operation: { self.first }) {
-                self.advance(by: self.lock.sync { self.now.distance(to: date) })
+            while let date = self.lock.withLock({ self.first }) {
+                self.advance(by: self.lock.withLock { self.now.distance(to: date) })
             }
         }
 
         @MainActor
         public func run() async {
             await Task.megaYield()
-            while let date = self.lock.sync(operation: { self.first }) {
-                await self.advance(by: self.lock.sync { self.now.distance(to: date) })
+            while let date = self.lock.withLock({ self.first }) {
+                await self.advance(by: self.lock.withLock { self.now.distance(to: date) })
             }
         }
 
@@ -102,22 +102,22 @@
             options _: SchedulerOptions?,
             _ action: @escaping () -> Void
         ) -> any Cancellable {
-            let place = self.lock.sync { self.sorted.reserve() }
+            let place = self.lock.withLock { self.sorted.reserve() }
 
             func scheduleAction(for date: SchedulerTimeType) -> () -> Void {
                 return { [weak self] in
                     let nextDate = date.advanced(by: interval)
-                    self?.lock.sync {
+                    self?.lock.withLock {
                         self?.appended.append((place, (nextDate, scheduleAction(for: nextDate))))
                     }
                     action()
                 }
             }
 
-            self.lock.sync { self.appended.append((place, (date, scheduleAction(for: date)))) }
+            self.lock.withLock { self.appended.append((place, (date, scheduleAction(for: date)))) }
 
             return AnyCancellable { [weak self] in
-                self?.lock.sync {
+                self?.lock.withLock {
                     self?.sorted.remove(place)
                     self?.appended.removeAll(where: { $0.place == place })
                 }
@@ -130,11 +130,11 @@
             options _: SchedulerOptions?,
             _ action: @escaping () -> Void
         ) {
-            self.lock.sync { self.appended.append((self.sorted.reserve(), (date, action))) }
+            self.lock.withLock { self.appended.append((self.sorted.reserve(), (date, action))) }
         }
 
         public func schedule(options _: SchedulerOptions?, _ action: @escaping () -> Void) {
-            self.lock.sync { self.appended.append((self.sorted.reserve(), (self.now, action))) }
+            self.lock.withLock { self.appended.append((self.sorted.reserve(), (self.now, action))) }
         }
 
         private var first: SchedulerTimeType? {
