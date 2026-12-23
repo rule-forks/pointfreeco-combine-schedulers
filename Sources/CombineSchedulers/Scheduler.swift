@@ -64,3 +64,153 @@
         }
     }
 #endif
+
+#if canImport(Combine) && canImport(SwiftUI)
+    public import Combine
+    public import SwiftUI
+
+    extension Scheduler {
+        public func animation(_ animation: Animation? = .default) -> AnySchedulerOf<Self> {
+            AnyScheduler(
+                minimumTolerance: { self.minimumTolerance },
+                now: { self.now },
+                scheduleImmediately: { options, action in
+                    self.schedule(options: options) {
+                        withAnimation(animation, action)
+                    }
+                },
+                delayed: { date, tolerance, options, action in
+                    self.schedule(after: date, tolerance: tolerance, options: options) {
+                        withAnimation(animation, action)
+                    }
+                },
+                interval: { date, interval, tolerance, options, action in
+                    self.schedule(after: date, interval: interval, tolerance: tolerance, options: options) {
+                        withAnimation(animation, action)
+                    }
+                }
+            )
+        }
+
+        public func transaction(_ transaction: Transaction) -> AnySchedulerOf<Self> {
+            AnyScheduler(
+                minimumTolerance: { self.minimumTolerance },
+                now: { self.now },
+                scheduleImmediately: { options, action in
+                    self.schedule(options: options) {
+                        withTransaction(transaction, action)
+                    }
+                },
+                delayed: { date, tolerance, options, action in
+                    self.schedule(after: date, tolerance: tolerance, options: options) {
+                        withTransaction(transaction, action)
+                    }
+                },
+                interval: { date, interval, tolerance, options, action in
+                    self.schedule(after: date, interval: interval, tolerance: tolerance, options: options) {
+                        withTransaction(transaction, action)
+                    }
+                }
+            )
+        }
+    }
+#endif
+
+#if canImport(UIKit) && !os(watchOS) && canImport(Combine)
+    public import Combine
+    public import UIKit
+
+    extension Scheduler {
+        @MainActor
+        public func animate(
+            withDuration duration: TimeInterval,
+            delay: TimeInterval = 0,
+            options animationOptions: UIView.AnimationOptions = []
+        ) -> AnySchedulerOf<Self> {
+            AnyScheduler(
+                minimumTolerance: { self.minimumTolerance },
+                now: { self.now },
+                scheduleImmediately: { options, action in
+                    self.schedule(options: options) {
+                        UIView.animate(
+                            withDuration: duration,
+                            delay: delay,
+                            options: animationOptions,
+                            animations: action
+                        )
+                    }
+                },
+                delayed: { date, tolerance, options, action in
+                    self.schedule(after: date, tolerance: tolerance, options: options) {
+                        UIView.animate(
+                            withDuration: duration,
+                            delay: delay,
+                            options: animationOptions,
+                            animations: action
+                        )
+                    }
+                },
+                interval: { date, interval, tolerance, options, action in
+                    self.schedule(after: date, interval: interval, tolerance: tolerance, options: options) {
+                        UIView.animate(
+                            withDuration: duration,
+                            delay: delay,
+                            options: animationOptions,
+                            animations: action
+                        )
+                    }
+                }
+            )
+        }
+
+        @MainActor
+        public func animate(
+            withDuration duration: TimeInterval,
+            delay: TimeInterval = 0,
+            usingSpringWithDamping dampingRatio: CGFloat,
+            initialSpringVelocity velocity: CGFloat,
+            options animationOptions: UIView.AnimationOptions
+        ) -> AnySchedulerOf<Self> {
+            AnyScheduler(
+                minimumTolerance: { self.minimumTolerance },
+                now: { self.now },
+                scheduleImmediately: { options, action in
+                    self.schedule(options: options) {
+                        UIView.animate(
+                            withDuration: duration,
+                            delay: delay,
+                            usingSpringWithDamping: dampingRatio,
+                            initialSpringVelocity: velocity,
+                            options: animationOptions,
+                            animations: action
+                        )
+                    }
+                },
+                delayed: { date, tolerance, options, action in
+                    self.schedule(after: date, tolerance: tolerance, options: options) {
+                        UIView.animate(
+                            withDuration: duration,
+                            delay: delay,
+                            usingSpringWithDamping: dampingRatio,
+                            initialSpringVelocity: velocity,
+                            options: animationOptions,
+                            animations: action
+                        )
+                    }
+                },
+                interval: { date, interval, tolerance, options, action in
+                    self.schedule(after: date, interval: interval, tolerance: tolerance, options: options) {
+                        UIView.animate(
+                            withDuration: duration,
+                            delay: delay,
+                            usingSpringWithDamping: dampingRatio,
+                            initialSpringVelocity: velocity,
+                            options: animationOptions,
+                            animations: action
+                        )
+                    }
+                }
+            )
+        }
+    }
+#endif
