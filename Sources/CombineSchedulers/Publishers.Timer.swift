@@ -1,5 +1,5 @@
 #if !(os(iOS) && (arch(i386) || arch(arm)))
-    #if canImport(Combine) || OpenCombineSchedulers
+    #if canImport(Combine) || OpenCombineSchedulers && (os(Linux) || os(Android))
         #if canImport(Combine)
             public import Combine
         #else

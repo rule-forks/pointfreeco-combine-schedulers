@@ -1,4 +1,4 @@
-#if canImport(Combine) || OpenCombineSchedulers
+#if canImport(Combine) || OpenCombineSchedulers && (os(Linux) || os(Android))
     #if canImport(Combine)
         import Combine
     #else
