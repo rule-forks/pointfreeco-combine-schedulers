@@ -4,10 +4,10 @@
     #else
         public import OpenCombineShim
     #endif
-    import Clock_Concurrency
-    import ConcurrencyExtras
+    public import Clock_Concurrency
+    public import ConcurrencyExtras
     public import Foundation
-    import Synchronization
+    public import Synchronization
 
     public final class TestScheduler<SchedulerTimeType: Strideable, SchedulerOptions>:
         // SAFETY: the mutable state is inside `state`'s lock; `minimumTolerance` is a constant.
@@ -17,39 +17,50 @@
     where SchedulerTimeType.Stride: SchedulerTimeIntervalConvertible {
 
         // SAFETY: `advance`, `schedule` and a cancellation reach the clock from any thread, synchronously.
-        private let state: Mutex<State>
+        @usableFromInline let state: Mutex<State>
         public let minimumTolerance: SchedulerTimeType.Stride = .zero
 
+        @inlinable
         public init(now: SchedulerTimeType) {
             self.state = Mutex(State(now: now, sorted: Clock.Test.Timeline(now: now)))
         }
     }
 
     extension TestScheduler {
-        public var now: SchedulerTimeType {
+        @inlinable public var now: SchedulerTimeType {
             self.state.withLock { UncheckedSendable($0.now) }.value
         }
 
         // SAFETY: the action runs on the thread that advances the scheduler, as upstream's does; nothing else calls it.
-        fileprivate struct Scheduled: @unchecked Sendable {
-            let date: SchedulerTimeType
-            let action: () -> Void
+        @usableFromInline struct Scheduled: @unchecked Sendable {
+            @usableFromInline let date: SchedulerTimeType
+            @usableFromInline let action: () -> Void
+
+            @usableFromInline init(date: SchedulerTimeType, action: @escaping () -> Void) {
+                self.date = date
+                self.action = action
+            }
         }
 
         // SAFETY: a value of this type is reached only inside `state`'s lock.
-        fileprivate struct State: @unchecked Sendable {
-            var now: SchedulerTimeType
-            var sorted: Clock.Test.Timeline<SchedulerTimeType, Scheduled>
-            var appended: [(place: Clock.Test.Timeline<SchedulerTimeType, Scheduled>.Place, scheduled: Scheduled)] = []
+        @usableFromInline struct State: @unchecked Sendable {
+            @usableFromInline var now: SchedulerTimeType
+            @usableFromInline var sorted: Clock.Test.Timeline<SchedulerTimeType, Scheduled>
+            @usableFromInline var appended: [(place: Clock.Test.Timeline<SchedulerTimeType, Scheduled>.Place, scheduled: Scheduled)] = []
+
+            @usableFromInline init(now: SchedulerTimeType, sorted: Clock.Test.Timeline<SchedulerTimeType, Scheduled>) {
+                self.now = now
+                self.sorted = sorted
+            }
         }
     }
 
     extension TestScheduler.State {
-        var first: SchedulerTimeType? {
+        @inlinable var first: SchedulerTimeType? {
             self.sorted.next ?? self.appended.first?.scheduled.date
         }
 
-        mutating func take(through instant: SchedulerTimeType) -> TestScheduler<SchedulerTimeType, SchedulerOptions>.Scheduled? {
+        @inlinable mutating func take(through instant: SchedulerTimeType) -> TestScheduler<SchedulerTimeType, SchedulerOptions>.Scheduled? {
             for (place, scheduled) in self.appended {
                 self.sorted.insert(scheduled, at: scheduled.date, place: place)
             }
@@ -93,16 +104,16 @@
 
     extension TestScheduler {
 
-        public func advance(by duration: SchedulerTimeType.Stride = .zero) {
+        @inlinable public func advance(by duration: SchedulerTimeType.Stride = .zero) {
             self.advance(to: self.now.advanced(by: duration))
         }
 
         @MainActor
-        public func advance(by duration: SchedulerTimeType.Stride = .zero) async {
+        @inlinable public func advance(by duration: SchedulerTimeType.Stride = .zero) async {
             await self.advance(to: self.now.advanced(by: duration))
         }
 
-        public func advance(to instant: SchedulerTimeType) {
+        @inlinable public func advance(to instant: SchedulerTimeType) {
             while self.now <= instant {
                 guard let next = self.state.withLock({ $0.take(through: instant) }) else { return }
                 next.action()
@@ -110,7 +121,7 @@
         }
 
         @MainActor
-        public func advance(to instant: SchedulerTimeType) async {
+        @inlinable public func advance(to instant: SchedulerTimeType) async {
             while self.now <= instant {
                 await Task.megaYield()
                 guard let next = self.state.withLock({ $0.take(through: instant) }) else { return }
@@ -118,12 +129,13 @@
             }
         }
 
-        public func run() {
+        @inlinable public func run() {
             while let distance = self.distanceToFirst {
                 self.advance(by: distance)
             }
         }
 
+        @inlinable
         @MainActor
         public func run() async {
             await Task.megaYield()
@@ -132,7 +144,7 @@
             }
         }
 
-        public func schedule(
+        @inlinable public func schedule(
             after date: SchedulerTimeType,
             interval: SchedulerTimeType.Stride,
             tolerance _: SchedulerTimeType.Stride,
@@ -165,7 +177,7 @@
             }
         }
 
-        public func schedule(
+        @inlinable public func schedule(
             after date: SchedulerTimeType,
             tolerance _: SchedulerTimeType.Stride,
             options _: SchedulerOptions?,
@@ -175,14 +187,14 @@
             self.state.withLock { $0.appended.append(($0.sorted.reserve(), scheduled)) }
         }
 
-        public func schedule(options _: SchedulerOptions?, _ action: @escaping () -> Void) {
+        @inlinable public func schedule(options _: SchedulerOptions?, _ action: @escaping () -> Void) {
             let action = UncheckedSendable(action)
             self.state.withLock {
                 $0.appended.append(($0.sorted.reserve(), Scheduled(date: $0.now, action: action.value)))
             }
         }
 
-        private var distanceToFirst: SchedulerTimeType.Stride? {
+        @inlinable var distanceToFirst: SchedulerTimeType.Stride? {
             self.state.withLock { state in
                 UncheckedSendable(state.first.map { state.now.distance(to: $0) })
             }.value
