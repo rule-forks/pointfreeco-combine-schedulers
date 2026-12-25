@@ -46,6 +46,8 @@ swift package config set-mirror --original https://github.com/pointfreeco/combin
 
 A dependency that names a version of the upstream then takes this fork's `main` as well, because the root package names that branch. A scratch package on Linux with Swift 6.4.2 proved these lines on 14 December 2026: with the mirror it builds, and without it SwiftPM refuses two packages with the same modules.
 
+On Apple platforms a mirror helps only where the package that takes the original declares version 27 too: SwiftPM refuses a package that depends on one with a higher minimum version than its own. Most libraries declare a lower one, and such a library needs a fork of its own before it can stand beside this one there. Linux has no such limit.
+
 Name the branch `main`: there are no version tags until rule.codes' packages have theirs. It builds with Swift 6.4 for Linux and for macOS, iOS, tvOS, watchOS and visionOS 27.
 
 Where Apple's Combine is missing (Linux, Android), the trait `OpenCombineSchedulers` gives the same API over [OpenCombine-OpenCombine](https://github.com/rule-forks/OpenCombine-OpenCombine), as in Point-Free's library. It is on by default off Apple's platforms only, also as there.
