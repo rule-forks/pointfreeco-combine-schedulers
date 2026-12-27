@@ -30,48 +30,6 @@
         @inlinable public var now: SchedulerTimeType {
             self.state.withLock { UncheckedSendable($0.now) }.value
         }
-
-        // SAFETY: the action runs on the thread that advances the scheduler, as upstream's does; nothing else calls it.
-        @usableFromInline struct Scheduled: @unchecked Sendable {
-            @usableFromInline let date: SchedulerTimeType
-            @usableFromInline let action: () -> Void
-
-            @usableFromInline init(date: SchedulerTimeType, action: @escaping () -> Void) {
-                self.date = date
-                self.action = action
-            }
-        }
-
-        // SAFETY: a value of this type is reached only inside `state`'s lock.
-        @usableFromInline struct State: @unchecked Sendable {
-            @usableFromInline var now: SchedulerTimeType
-            @usableFromInline var sorted: Clock.Test.Timeline<SchedulerTimeType, Scheduled>
-            @usableFromInline var appended: [(place: Clock.Test.Timeline<SchedulerTimeType, Scheduled>.Place, scheduled: Scheduled)] = []
-
-            @usableFromInline init(now: SchedulerTimeType, sorted: Clock.Test.Timeline<SchedulerTimeType, Scheduled>) {
-                self.now = now
-                self.sorted = sorted
-            }
-        }
-    }
-
-    extension TestScheduler.State {
-        @inlinable var first: SchedulerTimeType? {
-            self.sorted.next ?? self.appended.first?.scheduled.date
-        }
-
-        @inlinable mutating func take(through instant: SchedulerTimeType) -> TestScheduler<SchedulerTimeType, SchedulerOptions>.Scheduled? {
-            for (place, scheduled) in self.appended {
-                self.sorted.insert(scheduled, at: scheduled.date, place: place)
-            }
-            self.appended.removeAll()
-            guard let next = self.sorted.advance(to: instant) else {
-                self.now = instant
-                return nil
-            }
-            self.now = next.date
-            return next
-        }
     }
 
     extension DispatchQueue {
